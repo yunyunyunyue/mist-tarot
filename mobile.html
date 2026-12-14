@@ -124,17 +124,14 @@
   .pick .pn{ font-size:15px; letter-spacing:3px; color:var(--gold); display:block; margin-bottom:6px; }
   .pick .pd{ font-size:11px; color:rgba(243,236,255,.55); letter-spacing:1px; display:block; line-height:1.8; }
   .tguide{ font-size:11px; color:rgba(232,197,122,.65); letter-spacing:1px; margin-bottom:8px; line-height:1.7; }
-  .pgBtn{ position:fixed; top:56%; width:40px; height:40px; border-radius:50%; border:1px solid rgba(232,197,122,.6);
-          background:rgba(18,11,38,.8); color:var(--gold); font-size:22px; z-index:25; display:none;
-          align-items:center; justify-content:center; cursor:pointer; }
-  #pgPrev{ left:10px; } #pgNext{ right:10px; }
-  #pgLabel{ position:fixed; left:50%; transform:translateX(-50%); bottom:10px; z-index:25;
-            font-size:11px; letter-spacing:2px; color:rgba(232,197,122,.7); display:none; }
+  #wheelPtr{ position:fixed; left:50%; transform:translateX(-50%); z-index:24; display:none;
+             width:0; height:0; border-left:8px solid transparent; border-right:8px solid transparent;
+             border-top:11px solid var(--gold); filter:drop-shadow(0 0 6px rgba(232,197,122,.9)); }
   @media (max-width:600px){
     h1{ font-size:16px; letter-spacing:4px; }
     #hint{ font-size:12px; padding:0 10px; text-align:center; }
-    #camWrap{ left:10px; top:74px; right:auto; bottom:auto; width:104px; }
-    #camBox{ width:104px; height:78px; }
+    #camWrap{ right:10px; top:10px; left:auto; bottom:auto; width:108px; }
+    #camBox{ width:108px; height:81px; }
     #gestureLabel{ font-size:10px; letter-spacing:1px; }
     #panelBox{ padding:18px 14px; }
     .ttxt{ font-size:12px; line-height:1.8; }
@@ -158,9 +155,7 @@
 
 <div id="table"></div>
 <div id="cursor"></div>
-<div id="pgPrev" class="pgBtn">‹</div>
-<div id="pgNext" class="pgBtn">›</div>
-<div id="pgLabel"></div>
+<div id="wheelPtr"></div>
 
 <div id="picker">
   <h2>✦ 选 择 牌 阵 ✦</h2>
@@ -336,9 +331,7 @@ function spreadLayout(){
 const $ = s=>document.querySelector(s);
 const hint=$("#hint"), label=$("#gestureLabel"), cursorEl=$("#cursor"), table=$("#table");
 const cam=$("#cam");
-const pgPrev=$("#pgPrev"), pgNext=$("#pgNext"), pgLabel=$("#pgLabel");
-pgPrev.addEventListener("click",()=>flipPage(-1));
-pgNext.addEventListener("click",()=>flipPage(1));
+const wheelPtr=$("#wheelPtr");
 let CW=128, CH=212;
 function fitCards(){
   CW=Math.max(46,Math.min(128,Math.round(W*0.13)));
@@ -443,22 +436,9 @@ setTimeout(function follow(){
   setTimeout(follow,16);
 },16);
 /* ---- 分页扇形：窄屏把牌堆分成多把，快挥翻页 ---- */
-function flipPage(dir){
-  if(flip||W>=600) return;
-  const n=strip.length, pages=Math.max(1,Math.ceil(n/PS));
-  const to=state.page+dir;
-  if(to<0||to>=pages){ tone(220,.08,"sine",.08); return; }
-  const R=CH*3.0, py=H+CH*1.4, step=84/(PS-1);
-  const start=to*PS, end=Math.min(start+PS,n);
-  for(let i=start;i<end;i++){
-    const c=strip[i]; if(!c) continue;
-    const k=i-start, rad=((k-(end-start-1)/2)*step)*Math.PI/180;
-    c.x=cx+Math.sin(rad)*R-CW/2-dir*W; c.y=py-Math.cos(rad)*R-CH/2; c.rot=(k-(end-start-1)/2)*step*1.1;
-    apply(c);
-  }
-  flip={from:state.page,to,t:0,dir};
-  state.fs=state.fsT=(end-start)/2;
-  sfx.deal();
+function wheelGeo(){
+  const R=clamp(W*0.72, CH*2.8, (W/2+CW)/0.80);
+  return { R, cxR:cx, cyR:H-R-CH/2-10, pxDeg:R*Math.PI/180, step:360/N_CARDS };
 }
 /* ---- UNO式牌条：紧凑排列，焦点附近自动张开 ---- */
 function stripGeom(n){
@@ -467,43 +447,47 @@ function stripGeom(n){
 }
 setTimeout(function stripLoop(){
   if((state.act==="select"||state.act==="reveal") && strip.length){
-    state.fs += (state.fsT-state.fs)*.22;
-    const n=strip.length, g=stripGeom(n);
-    const K=Math.min(30,(W-260)/12), stripY=H-CH-24;
-    const showPg = W<600 && state.act==="select";
-    pgPrev.style.display = showPg?"flex":"none";
-    pgNext.style.display = showPg?"flex":"none";
-    pgLabel.style.display = showPg?"block":"none";
+    wheelPtr.style.display = (W<600 && state.act==="select") ? "block" : "none";
     if(W<600){
-      const pages=Math.max(1,Math.ceil(n/PS));
-      state.page=clamp(state.page,0,pages-1);
-      const cnt=Math.min(PS,n-state.page*PS);
-      state.fsT=clamp(state.fsT,0,cnt-1); state.fs=clamp(state.fs,0,cnt-1);
-      if(flip){
-        flip.t+=0.055;
-        if(flip.t>=1){ state.page=flip.to; flip=null; }
+      const wg=wheelGeo();
+      if(!wheelDrag){
+        rot += rotV;
+        rotV *= 0.95;
+        if(Math.abs(rotV)<0.05){
+          const target=Math.round(rot/wg.step)*wg.step;
+          rot += (target-rot)*0.2;
+          if(Math.abs(target-rot)<0.04){ rot=target; rotV=0; }
+        }
       }
-      const R=CH*3.0, py=H+CH*1.4, step=84/(PS-1);
-      const pg = flip ? (flip.t<0.5?flip.from:flip.to) : state.page;
-      const offX = flip ? (flip.t<0.5 ? (flip.t/0.5) : -(1-(flip.t-0.5)/0.5))*flip.dir*W : 0;
-      const start=pg*PS, end=Math.min(start+PS,n);
-      const fi=Math.round(clamp(state.fs,0,end-start-1));
-      const featOn = state.act==="select" && !flip;
-      for(let i=start;i<end;i++){
-        const c=strip[i]; if(!c||c.heldNow) continue;
-        const k=i-start;
-        const ang=(k-(end-start-1)/2)*step;
-        const rad=ang*Math.PI/180;
-        const feat = featOn && k===fi;
-        const tx=cx+Math.sin(rad)*R-CW/2+offX;
-        const ty=py-Math.cos(rad)*R-CH/2-(feat?28:0);
-        c.x+=(tx-c.x)*.22; c.y+=(ty-c.y)*.22; c.rot+=((ang*1.1)-c.rot)*.22;
-        c.scale+=((feat?1.08:1)-c.scale)*.22;
+      const phis=[];
+      let best=-1, bd=1e9;
+      strip.forEach((c,i)=>{
+        if(c.heldNow){ c.el.style.visibility="hidden"; phis.push(999); return; }
+        let phi=(c.seat*wg.step+rot)%360;
+        if(phi>180)phi-=360; if(phi<-180)phi+=360;
+        phis.push(phi);
+        const dd=Math.abs(phi);
+        if(dd<bd && dd<=66){ bd=dd; best=i; }
+      });
+      strip.forEach((c,i)=>{
+        if(c.heldNow) return;
+        const phi=phis[i];
+        const vis=Math.abs(phi)<=66;
+        c.el.style.visibility = vis?"visible":"hidden";
+        if(!vis) return;
+        const rad=phi*Math.PI/180;
+        const feat = state.act==="select" && i===best;
+        c.x=wg.cxR+Math.sin(rad)*wg.R-CW/2;
+        c.y=wg.cyR+Math.cos(rad)*wg.R-CH/2-(feat?24:0);
+        c.rot=phi;
+        c.scale=(feat?1.1:1);
         c.el.classList.toggle("featured", feat);
         apply(c);
-      }
-      pgLabel.textContent=(pg+1)+" / "+pages;
+      });
     } else {
+      state.fs += (state.fsT-state.fs)*.22;
+      const n=strip.length, g=stripGeom(n);
+      const K=Math.min(30,(W-260)/12), stripY=H-CH-24;
       const fi=Math.round(clamp(state.fs,0,n-1));
       strip.forEach((c,i)=>{
         if(c.heldNow) return;
@@ -579,7 +563,7 @@ const state={ act:"pre", mode:null, placed:0, wave:0, lastPalmX:null, ready:fals
 let strip=[];
 let pinch={ active:false, card:null };
 let onF=0, offF=0, holdTarget=null, velHist=[], latch=null;
-const PS=20; let flip=null, lastFlipT=0, prevCurT=0;
+let rot=0, rotV=0, wheelDrag=false;
 const cur={ x:W/2, y:H/2, active:false };
 let prevCurX=null;
 
@@ -613,9 +597,10 @@ async function doDeal(){
     for(let i=0;i<cards.length;i++){ if(cards[i]){ if(i%2===0) sfx.deal(); await delay(18); } }
   }catch(e){ showErr("发牌异常："+e.message); }
   state.act="select"; setStep(4);
-  state.page=Math.floor((Math.ceil(strip.length/PS)-1)/2);
-  state.fsT=PS/2; state.fs=state.fsT;
-  setHint(`👋 滑动拨牌 · ✨捏金色高亮的那张（0/${state.spread.n}）`);
+  strip.forEach((c,i)=>{ c.seat=i; });
+  rot=0; rotV=0;
+  state.fsT=strip.length/2; state.fs=state.fsT;
+  setHint(`✨ 高亮牌就是目标 · 捏它或点它（0/${state.spread.n}）`);
   layout();
 }
 function slotAt(x,y){
@@ -632,10 +617,16 @@ function tryGrab(){
   if(cur.y < stripY-170) return false;   // 手不在牌带附近，不抓
   let gi;
   if(W<600){
-    const pages=Math.max(1,Math.ceil(n/PS));
-    state.page=clamp(state.page,0,pages-1);
-    const cnt=Math.min(PS,n-state.page*PS);
-    gi=state.page*PS+Math.round(clamp(state.fs,0,cnt-1));
+    const wg=wheelGeo();
+    let bd=1e9; gi=-1;
+    strip.forEach((c,i)=>{
+      if(c.heldNow) return;
+      let phi=(c.seat*wg.step+rot)%360;
+      if(phi>180)phi-=360; if(phi<-180)phi+=360;
+      const dd=Math.abs(phi);
+      if(dd<bd){ bd=dd; gi=i; }
+    });
+    if(gi<0) return false;
   } else {
     gi=Math.round(clamp(state.fs,0,n-1));
   }
@@ -656,7 +647,7 @@ function releaseCard(forcedSlot){
     slots[s].filled=c; c.placedSlot=s; state.placed++;
     tween(c,{x:slots[s].x,y:slots[s].y,rot:0,scale:1.02},320,easeOutBack).then(()=>{
       burst(slots[s].x+CW/2, slots[s].y+CH/2, 50); sfx.place();
-      setHint(`👋 滑动拨牌 · ✨捏金色高亮的那张（${state.placed}/${state.spread.n}）`);
+      setHint(`✨ 高亮牌就是目标 · 捏它或点它（${state.placed}/${state.spread.n}）`);
       if(state.placed>=state.spread.n){ setHint("牌 已 定 齐 ……"); setTimeout(doReveal,500); }
     });
   } else {
@@ -760,7 +751,7 @@ async function camLoop(){
       }
     }catch(e){
       sendErr++;
-      if(sendErr===1) setHint("正在唤醒手势模型（首次约15MB，请稍候）…");
+      if(sendErr===1) setHint("正在唤醒手势模型（首次约15MB，可能要1-2分钟）…");
       if(sendErr%240===0) showErr("模型加载卡住了：请确认 mp/ 文件夹已完整上传（含 .wasm 和 .tflite 文件）");
     }
   }
@@ -798,22 +789,21 @@ function onResults(res){
 
   if(state.act!=="select"){ label.textContent=""; return; }
 
-  // 悬停展开：光标横移 → 焦点（窄屏为当前把内的页内焦点）
+  // 转盘：手横移直接转轮（慢转精调，快甩靠惯性滑行）
   if(!pinch.card && strip.length){
-    const n=strip.length;
-    if(W<600) state.fsT=clamp(cur.x/W*(PS-1), 0, PS-1);
-    else { const g=stripGeom(n); state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1); }
-    label.textContent="👋 慢滑选牌 · 快挥翻页";
+    if(W<600){
+      const wg=wheelGeo();
+      const dx = prevCurX===null ? 0 : cur.x-prevCurX;
+      rot += dx/wg.pxDeg;
+      rotV = dx/wg.pxDeg;
+      label.textContent="👋 手移动=转轮 · 指针下高亮牌为目标";
+    } else {
+      const n=strip.length, g=stripGeom(n);
+      state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1);
+      label.textContent="👋 滑到目标牌 → 它会金色高亮";
+    }
   }
 
-  // 快速挥动翻页（慢速仍是焦点滑动）
-  const nowT=performance.now();
-  let fv=0;
-  if(prevCurT){ fv=(cur.x-prevCurX)/(nowT-prevCurT)*1000; }
-  prevCurT=nowT;
-  if(state.act==="select" && !flip && !pinch.card && isOpen(lm) && Math.abs(fv)>1300 && nowT-lastFlipT>600){
-    lastFlipT=nowT; flipPage(fv<0?1:-1);
-  }
   // 捏合防抖：连续3帧确认捏住才抓，连续3帧确认松开才放
   // 0.45~0.55 是中间带：冻结计数不清零（手指放松时的微颤不会打断判定）
   if(pinchN<0.45){ onF++; offF=0; if(onF<3) latch=null; }
@@ -861,15 +851,26 @@ function cardAt(x,y){
 addEventListener("pointermove",e=>{
   if(state.mode!=="mouse" && e.pointerType!=="touch") return;
   cur.x=e.clientX; cur.y=e.clientY;
-  if(e.pointerType==="touch" && state.act==="select"){
-    const nowT=performance.now();
-    let fv=0;
-    if(window._pmT){ fv=(e.clientX-(window._pmX||e.clientX))/(nowT-window._pmT)*1000; }
-    window._pmT=nowT; window._pmX=e.clientX;
-    if(W<600 && !flip && !pinch.card && Math.abs(fv)>1300 && nowT-lastFlipT>600){
-      lastFlipT=nowT; flipPage(fv<0?1:-1);
-    }
+  if(W<600 && window._cardDrag && pinch.card){
+    window._tapMoved2=Math.max(window._tapMoved2||0, Math.hypot(e.clientX-window._cdX0, e.clientY-window._cdY0));
+    holdTarget={x:cur.x-CW/2, y:cur.y-CH/2-30};
+    velHist.push({x:cur.x, t:performance.now()});
+    while(velHist.length>2 && velHist[0].t < velHist[velHist.length-1].t-140) velHist.shift();
+    const s=slotAt(cur.x,cur.y);
+    slots.forEach((sl,i)=>sl.el.classList.toggle("hot", i===s));
+    return;
   }
+  if(W<600 && wheelDrag){
+    const wg=wheelGeo();
+    const dx=e.clientX-window._dragX0;
+    rot=window._dragRot0+dx/wg.pxDeg;
+    window._tapMoved=Math.max(window._tapMoved||0, Math.abs(dx));
+    const nowT=performance.now();
+    if(window._pmT){ rotV=(e.clientX-(window._pmX||e.clientX))/(nowT-window._pmT)*16.7/wg.pxDeg; }
+    window._pmT=nowT; window._pmX=e.clientX;
+    return;
+  }
+  if(W<600) return;
   if(mouseDown && pinch.card){
     const c=pinch.card, vx=prevCurX===null?0:cur.x-prevCurX;
     c.x=cur.x-CW/2; c.y=cur.y-CH/2-30; c.scale=1.15;
@@ -885,11 +886,35 @@ addEventListener("pointermove",e=>{
 });
 addEventListener("pointerdown",e=>{
   if(state.act==="pre"){ if(state.picked) doShuffle(); return; }
+  if(W<600 && state.act==="select"){
+    if(pinch.card){ window._cardDrag=true; window._cdX0=e.clientX; window._cdY0=e.clientY; window._tapMoved2=0; }
+    else { wheelDrag=true; window._dragX0=e.clientX; window._dragRot0=rot; window._tapMoved=0; window._pmT=0; }
+    return;
+  }
   if(state.mode!=="mouse" || state.act!=="select") return;
   mouseDown=true; cur.x=e.clientX; cur.y=e.clientY;
   if(tryGrab()) cursorEl.classList.add("grab");
 });
-addEventListener("pointerup",()=>{
+addEventListener("pointerup",e=>{
+  if(W<600){
+    if(window._cardDrag){
+      window._cardDrag=false;
+      if((window._tapMoved2||0)<12){ slots.forEach(sl=>sl.el.classList.remove("hot")); releaseCard(); }
+      return;
+    }
+    if(wheelDrag){
+      wheelDrag=false;
+      if((window._tapMoved||0)<10 && state.act==="select" && !pinch.card && e.clientY>H*0.35){
+        cur.x=e.clientX; cur.y=e.clientY;
+        if(tryGrab()){
+          holdTarget={x:cur.x-CW/2, y:cur.y-CH/2-30}; velHist=[];
+          pinch.card.x=holdTarget.x; pinch.card.y=holdTarget.y; apply(pinch.card);
+        }
+      }
+      return;
+    }
+    return;
+  }
   if(!mouseDown) return; mouseDown=false;
   if(pinch.card){ slots.forEach(sl=>sl.el.classList.remove("hot")); releaseCard(); }
   cursorEl.classList.remove("grab");
