@@ -124,9 +124,9 @@
   .pick .pn{ font-size:15px; letter-spacing:3px; color:var(--gold); display:block; margin-bottom:6px; }
   .pick .pd{ font-size:11px; color:rgba(243,236,255,.55); letter-spacing:1px; display:block; line-height:1.8; }
   .tguide{ font-size:11px; color:rgba(232,197,122,.65); letter-spacing:1px; margin-bottom:8px; line-height:1.7; }
-  #wheelPtr{ position:fixed; left:50%; top:82%; transform:translate(-50%,-50%); z-index:24; display:none;
-             width:36px; height:36px; border-radius:50%; border:3px solid var(--gold);
-             background:rgba(18,11,38,.85); box-shadow:0 0 16px rgba(232,197,122,.75);
+  #wheelPtr{ position:fixed; left:50%; top:auto; bottom:-12px; transform:translateX(-50%); z-index:24; display:none;
+             width:38px; height:38px; border-radius:50%; border:3px solid var(--gold);
+             background:rgba(18,11,38,.9); box-shadow:0 0 16px rgba(232,197,122,.75);
              pointer-events:none; }
   @media (max-width:600px){
     #ui{ align-items:flex-start; padding-left:14px; padding-top:12px; }
@@ -135,6 +135,7 @@
     #steps{ font-size:10px; letter-spacing:1px; }
     #camWrap{ right:10px; top:10px; left:auto; bottom:auto; width:108px; }
     #camBox{ width:108px; height:81px; }
+    #gestureLabel{ width:180px; margin-left:-72px; text-align:right; font-size:10px; }
     #gestureLabel{ font-size:10px; letter-spacing:1px; }
     #panelBox{ padding:18px 14px; }
     .ttxt{ font-size:12px; line-height:1.8; }
@@ -440,10 +441,10 @@ setTimeout(function follow(){
 },16);
 /* ---- 分页扇形：窄屏把牌堆分成多把，快挥翻页 ---- */
 function wheelGeo(){
-  const maxR=(W/2-CW/2)/Math.sin(50*Math.PI/180);
-  const R=clamp(H*0.30, W*0.40, maxR);
-  const cyR=H*0.52+R+CH/2;
-  return { R, cxR:cx, cyR, pxDeg:R*Math.PI/180, step:360/N_CARDS };
+  const VIEW=100;
+  const R=(W/2-CW/2)/Math.sin(VIEW*Math.PI/180);
+  const cyR=H*0.68+R+CH/2;
+  return { R, VIEW, cxR:cx, cyR, pxDeg:R*Math.PI/180, step:360/N_CARDS };
 }
 /* ---- UNO式牌条：紧凑排列，焦点附近自动张开 ---- */
 function stripGeom(n){
@@ -472,12 +473,12 @@ setTimeout(function stripLoop(){
         if(phi>180)phi-=360; if(phi<-180)phi+=360;
         phis.push(phi);
         const dd=Math.abs(phi);
-        if(dd<bd && dd<=50){ bd=dd; best=i; }
+        if(dd<bd && dd<=wg.VIEW){ bd=dd; best=i; }
       });
       strip.forEach((c,i)=>{
         if(c.heldNow) return;
         const phi=phis[i];
-        const vis=Math.abs(phi)<=50;
+        const vis=Math.abs(phi)<=wg.VIEW;
         c.el.style.visibility = vis?"visible":"hidden";
         if(!vis) return;
         const rad=phi*Math.PI/180;
@@ -799,8 +800,9 @@ function onResults(res){
     if(W<600){
       const wg=wheelGeo();
       const dx = prevCurX===null ? 0 : cur.x-prevCurX;
-      rot += dx/wg.pxDeg;
-      rotV = dx/wg.pxDeg;
+      prevCurX=cur.x;
+      rot += dx/(wg.pxDeg*1.35);
+      rotV = dx/(wg.pxDeg*1.35);
       label.textContent="👋 手移动=转轮 · 顶部高亮牌为目标";
     } else {
       const n=strip.length, g=stripGeom(n);
@@ -868,7 +870,7 @@ addEventListener("pointermove",e=>{
   if(W<600 && wheelDrag){
     const wg=wheelGeo();
     const dx=e.clientX-window._dragX0;
-    rot=window._dragRot0+dx/wg.pxDeg;
+    rot=window._dragRot0+dx/(wg.pxDeg*1.35);
     window._tapMoved=Math.max(window._tapMoved||0, Math.abs(dx));
     const nowT=performance.now();
     if(window._pmT){ rotV=(e.clientX-(window._pmX||e.clientX))/(nowT-window._pmT)*16.7/wg.pxDeg; }
