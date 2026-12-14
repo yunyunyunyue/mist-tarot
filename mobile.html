@@ -124,10 +124,16 @@
   .pick .pn{ font-size:15px; letter-spacing:3px; color:var(--gold); display:block; margin-bottom:6px; }
   .pick .pd{ font-size:11px; color:rgba(243,236,255,.55); letter-spacing:1px; display:block; line-height:1.8; }
   .tguide{ font-size:11px; color:rgba(232,197,122,.65); letter-spacing:1px; margin-bottom:8px; line-height:1.7; }
+  .pgBtn{ position:fixed; top:56%; width:40px; height:40px; border-radius:50%; border:1px solid rgba(232,197,122,.6);
+          background:rgba(18,11,38,.8); color:var(--gold); font-size:22px; z-index:25; display:none;
+          align-items:center; justify-content:center; cursor:pointer; }
+  #pgPrev{ left:10px; } #pgNext{ right:10px; }
+  #pgLabel{ position:fixed; left:50%; transform:translateX(-50%); bottom:10px; z-index:25;
+            font-size:11px; letter-spacing:2px; color:rgba(232,197,122,.7); display:none; }
   @media (max-width:600px){
     h1{ font-size:16px; letter-spacing:4px; }
     #hint{ font-size:12px; padding:0 10px; text-align:center; }
-    #camWrap{ left:10px; top:10px; right:auto; bottom:auto; width:104px; }
+    #camWrap{ left:10px; top:74px; right:auto; bottom:auto; width:104px; }
     #camBox{ width:104px; height:78px; }
     #gestureLabel{ font-size:10px; letter-spacing:1px; }
     #panelBox{ padding:18px 14px; }
@@ -152,6 +158,9 @@
 
 <div id="table"></div>
 <div id="cursor"></div>
+<div id="pgPrev" class="pgBtn">‹</div>
+<div id="pgNext" class="pgBtn">›</div>
+<div id="pgLabel"></div>
 
 <div id="picker">
   <h2>✦ 选 择 牌 阵 ✦</h2>
@@ -313,10 +322,10 @@ function spreadLayout(){
     pos.push({x:cx-CW/2, y:yb});
     pos.push({x:cx+gap-CW/2, y:yb});
   } else {
-    const gx=Math.max(CW+18, Math.min(230,(W-160)/2));
-    pos.push({x:cx-CW/2, y:H*0.40});
-    pos.push({x:cx-gx-CW/2, y:H*0.18});
-    pos.push({x:cx+gx-CW/2, y:H*0.18});
+    const gx=Math.max(CW+18, Math.min(200,(W-200)/2));
+    pos.push({x:cx-CW/2, y:H*0.42});
+    pos.push({x:cx-gx-CW/2, y:H*0.21});
+    pos.push({x:cx+gx-CW/2, y:H*0.21});
     pos.push({x:cx-gx-CW/2, y:H*0.60});
     pos.push({x:cx+gx-CW/2, y:H*0.60});
   }
@@ -327,6 +336,9 @@ function spreadLayout(){
 const $ = s=>document.querySelector(s);
 const hint=$("#hint"), label=$("#gestureLabel"), cursorEl=$("#cursor"), table=$("#table");
 const cam=$("#cam");
+const pgPrev=$("#pgPrev"), pgNext=$("#pgNext"), pgLabel=$("#pgLabel");
+pgPrev.addEventListener("click",()=>flipPage(-1));
+pgNext.addEventListener("click",()=>flipPage(1));
 let CW=128, CH=212;
 function fitCards(){
   CW=Math.max(46,Math.min(128,Math.round(W*0.13)));
@@ -430,6 +442,24 @@ setTimeout(function follow(){
   }
   setTimeout(follow,16);
 },16);
+/* ---- 分页扇形：窄屏把牌堆分成多把，快挥翻页 ---- */
+function flipPage(dir){
+  if(flip||W>=600) return;
+  const n=strip.length, pages=Math.max(1,Math.ceil(n/PS));
+  const to=state.page+dir;
+  if(to<0||to>=pages){ tone(220,.08,"sine",.08); return; }
+  const R=CH*3.0, py=H+CH*1.4, step=84/(PS-1);
+  const start=to*PS, end=Math.min(start+PS,n);
+  for(let i=start;i<end;i++){
+    const c=strip[i]; if(!c) continue;
+    const k=i-start, rad=((k-(end-start-1)/2)*step)*Math.PI/180;
+    c.x=cx+Math.sin(rad)*R-CW/2-dir*W; c.y=py-Math.cos(rad)*R-CH/2; c.rot=(k-(end-start-1)/2)*step*1.1;
+    apply(c);
+  }
+  flip={from:state.page,to,t:0,dir};
+  state.fs=state.fsT=(end-start)/2;
+  sfx.deal();
+}
 /* ---- UNO式牌条：紧凑排列，焦点附近自动张开 ---- */
 function stripGeom(n){
   const dxC=Math.min(24,Math.max(12,(W-CW-120)/(n-1||1)));
@@ -440,32 +470,54 @@ setTimeout(function stripLoop(){
     state.fs += (state.fsT-state.fs)*.22;
     const n=strip.length, g=stripGeom(n);
     const K=Math.min(30,(W-260)/12), stripY=H-CH-24;
-    const fi=Math.round(clamp(state.fs,0,n-1));
-    const fan = W<600;
-    const R=CH*3.0, py=H+CH*1.4;
-    strip.forEach((c,i)=>{
-      if(c.heldNow) return;
-      const feat = state.act==="select" && i===fi;
-      let tx,ty,tr;
-      if(fan){
-        const d=i-state.fs;
-        let ang=Math.sign(d)*(Math.abs(d)*1.05+Math.pow(Math.max(0,Math.abs(d)-1.5),1.7)*2.2);
-        ang=clamp(ang,-52,52);
-        const rad=ang*Math.PI/180;
-        tx=cx+Math.sin(rad)*R-CW/2;
-        ty=py-Math.cos(rad)*R-CH/2-(feat?28:0);
-        tr=ang*1.15;
-      } else {
-        const w=Math.max(0, 1-Math.abs(i-state.fs)/5.2);
-        tx=g.X0+i*g.dxC + w*(i-state.fs)*K;
-        ty=stripY - 26*w - (feat?26:0);
-        tr=clamp((i-state.fs)*3.5,-13,13)*w;
+    const showPg = W<600 && state.act==="select";
+    pgPrev.style.display = showPg?"flex":"none";
+    pgNext.style.display = showPg?"flex":"none";
+    pgLabel.style.display = showPg?"block":"none";
+    if(W<600){
+      const pages=Math.max(1,Math.ceil(n/PS));
+      state.page=clamp(state.page,0,pages-1);
+      const cnt=Math.min(PS,n-state.page*PS);
+      state.fsT=clamp(state.fsT,0,cnt-1); state.fs=clamp(state.fs,0,cnt-1);
+      if(flip){
+        flip.t+=0.055;
+        if(flip.t>=1){ state.page=flip.to; flip=null; }
       }
-      c.x+=(tx-c.x)*.22; c.y+=(ty-c.y)*.22; c.rot+=(tr-c.rot)*.22;
-      c.scale += ((feat?1.08:1)-c.scale)*.22;
-      c.el.classList.toggle("featured", feat);
-      apply(c);
-    });
+      const R=CH*3.0, py=H+CH*1.4, step=84/(PS-1);
+      const pg = flip ? (flip.t<0.5?flip.from:flip.to) : state.page;
+      const offX = flip ? (flip.t<0.5 ? (flip.t/0.5) : -(1-(flip.t-0.5)/0.5))*flip.dir*W : 0;
+      const start=pg*PS, end=Math.min(start+PS,n);
+      const fi=Math.round(clamp(state.fs,0,end-start-1));
+      const featOn = state.act==="select" && !flip;
+      for(let i=start;i<end;i++){
+        const c=strip[i]; if(!c||c.heldNow) continue;
+        const k=i-start;
+        const ang=(k-(end-start-1)/2)*step;
+        const rad=ang*Math.PI/180;
+        const feat = featOn && k===fi;
+        const tx=cx+Math.sin(rad)*R-CW/2+offX;
+        const ty=py-Math.cos(rad)*R-CH/2-(feat?28:0);
+        c.x+=(tx-c.x)*.22; c.y+=(ty-c.y)*.22; c.rot+=((ang*1.1)-c.rot)*.22;
+        c.scale+=((feat?1.08:1)-c.scale)*.22;
+        c.el.classList.toggle("featured", feat);
+        apply(c);
+      }
+      pgLabel.textContent=(pg+1)+" / "+pages;
+    } else {
+      const fi=Math.round(clamp(state.fs,0,n-1));
+      strip.forEach((c,i)=>{
+        if(c.heldNow) return;
+        const feat = state.act==="select" && i===fi;
+        const w=Math.max(0, 1-Math.abs(i-state.fs)/5.2);
+        const tx=g.X0+i*g.dxC + w*(i-state.fs)*K;
+        const ty=stripY - 26*w - (feat?26:0);
+        const tr=clamp((i-state.fs)*3.5,-13,13)*w;
+        c.x+=(tx-c.x)*.22; c.y+=(ty-c.y)*.22; c.rot+=(tr-c.rot)*.22;
+        c.scale += ((feat?1.08:1)-c.scale)*.22;
+        c.el.classList.toggle("featured", feat);
+        apply(c);
+      });
+    }
   }
   setTimeout(stripLoop,16);
 },16);
@@ -527,6 +579,7 @@ const state={ act:"pre", mode:null, placed:0, wave:0, lastPalmX:null, ready:fals
 let strip=[];
 let pinch={ active:false, card:null };
 let onF=0, offF=0, holdTarget=null, velHist=[], latch=null;
+const PS=20; let flip=null, lastFlipT=0, prevCurT=0;
 const cur={ x:W/2, y:H/2, active:false };
 let prevCurX=null;
 
@@ -560,7 +613,8 @@ async function doDeal(){
     for(let i=0;i<cards.length;i++){ if(cards[i]){ if(i%2===0) sfx.deal(); await delay(18); } }
   }catch(e){ showErr("发牌异常："+e.message); }
   state.act="select"; setStep(4);
-  state.fsT=Math.floor(strip.length/2); state.fs=state.fsT;
+  state.page=Math.floor((Math.ceil(strip.length/PS)-1)/2);
+  state.fsT=PS/2; state.fs=state.fsT;
   setHint(`👋 滑动拨牌 · ✨捏金色高亮的那张（0/${state.spread.n}）`);
   layout();
 }
@@ -576,12 +630,18 @@ function tryGrab(){
   if(!n) return false;
   const stripY=H-CH-24;
   if(cur.y < stripY-170) return false;   // 手不在牌带附近，不抓
-  const fi=Math.round(clamp(state.fs,0,n-1));   // 焦点锁定：抓高亮的那张
-  const c=strip[fi];
-  strip.splice(fi,1);
+  let gi;
+  if(W<600){
+    const pages=Math.max(1,Math.ceil(n/PS));
+    state.page=clamp(state.page,0,pages-1);
+    const cnt=Math.min(PS,n-state.page*PS);
+    gi=state.page*PS+Math.round(clamp(state.fs,0,cnt-1));
+  } else {
+    gi=Math.round(clamp(state.fs,0,n-1));
+  }
+  const c=strip[gi]; if(!c) return false;
+  strip.splice(gi,1);
   c.el.classList.remove("featured");
-  if(state.fsT>fi) state.fsT-=1;
-  state.fsT=clamp(state.fsT,0,Math.max(0,n-2));
   pinch.card=c; c.heldNow=true; c.el.classList.add("held"); c.el.style.zIndex=60; sfx.grab();
   return true;
 }
@@ -738,14 +798,22 @@ function onResults(res){
 
   if(state.act!=="select"){ label.textContent=""; return; }
 
-  // 悬停展开：光标横移 → 牌条焦点（窄屏按全宽比例映射）
+  // 悬停展开：光标横移 → 焦点（窄屏为当前把内的页内焦点）
   if(!pinch.card && strip.length){
     const n=strip.length;
-    if(W<600) state.fsT=clamp(cur.x/W*(n-1), 0, n-1);
+    if(W<600) state.fsT=clamp(cur.x/W*(PS-1), 0, PS-1);
     else { const g=stripGeom(n); state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1); }
-    label.textContent="👋 滑到目标牌 → 它会金色高亮";
+    label.textContent="👋 慢滑选牌 · 快挥翻页";
   }
 
+  // 快速挥动翻页（慢速仍是焦点滑动）
+  const nowT=performance.now();
+  let fv=0;
+  if(prevCurT){ fv=(cur.x-prevCurX)/(nowT-prevCurT)*1000; }
+  prevCurT=nowT;
+  if(state.act==="select" && !flip && !pinch.card && isOpen(lm) && Math.abs(fv)>1300 && nowT-lastFlipT>600){
+    lastFlipT=nowT; flipPage(fv<0?1:-1);
+  }
   // 捏合防抖：连续3帧确认捏住才抓，连续3帧确认松开才放
   // 0.45~0.55 是中间带：冻结计数不清零（手指放松时的微颤不会打断判定）
   if(pinchN<0.45){ onF++; offF=0; if(onF<3) latch=null; }
@@ -791,8 +859,17 @@ function cardAt(x,y){
   return null;
 }
 addEventListener("pointermove",e=>{
-  if(state.mode!=="mouse") return;
+  if(state.mode!=="mouse" && e.pointerType!=="touch") return;
   cur.x=e.clientX; cur.y=e.clientY;
+  if(e.pointerType==="touch" && state.act==="select"){
+    const nowT=performance.now();
+    let fv=0;
+    if(window._pmT){ fv=(e.clientX-(window._pmX||e.clientX))/(nowT-window._pmT)*1000; }
+    window._pmT=nowT; window._pmX=e.clientX;
+    if(W<600 && !flip && !pinch.card && Math.abs(fv)>1300 && nowT-lastFlipT>600){
+      lastFlipT=nowT; flipPage(fv<0?1:-1);
+    }
+  }
   if(mouseDown && pinch.card){
     const c=pinch.card, vx=prevCurX===null?0:cur.x-prevCurX;
     c.x=cur.x-CW/2; c.y=cur.y-CH/2-30; c.scale=1.15;
