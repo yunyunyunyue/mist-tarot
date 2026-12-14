@@ -124,12 +124,15 @@
   .pick .pn{ font-size:15px; letter-spacing:3px; color:var(--gold); display:block; margin-bottom:6px; }
   .pick .pd{ font-size:11px; color:rgba(243,236,255,.55); letter-spacing:1px; display:block; line-height:1.8; }
   .tguide{ font-size:11px; color:rgba(232,197,122,.65); letter-spacing:1px; margin-bottom:8px; line-height:1.7; }
-  #wheelPtr{ position:fixed; left:50%; transform:translateX(-50%); z-index:24; display:none;
-             width:0; height:0; border-left:8px solid transparent; border-right:8px solid transparent;
-             border-top:11px solid var(--gold); filter:drop-shadow(0 0 6px rgba(232,197,122,.9)); }
+  #wheelPtr{ position:fixed; left:50%; top:82%; transform:translate(-50%,-50%); z-index:24; display:none;
+             width:36px; height:36px; border-radius:50%; border:3px solid var(--gold);
+             background:rgba(18,11,38,.85); box-shadow:0 0 16px rgba(232,197,122,.75);
+             pointer-events:none; }
   @media (max-width:600px){
-    h1{ font-size:16px; letter-spacing:4px; }
-    #hint{ font-size:12px; padding:0 10px; text-align:center; }
+    #ui{ align-items:flex-start; padding-left:14px; padding-top:12px; }
+    h1{ font-size:15px; letter-spacing:3px; text-align:left; }
+    #hint{ font-size:11px; padding:0; text-align:left; max-width:58vw; }
+    #steps{ font-size:10px; letter-spacing:1px; }
     #camWrap{ right:10px; top:10px; left:auto; bottom:auto; width:108px; }
     #camBox{ width:108px; height:81px; }
     #gestureLabel{ font-size:10px; letter-spacing:1px; }
@@ -437,8 +440,10 @@ setTimeout(function follow(){
 },16);
 /* ---- 分页扇形：窄屏把牌堆分成多把，快挥翻页 ---- */
 function wheelGeo(){
-  const R=clamp(W*0.72, CH*2.8, (W/2+CW)/0.80);
-  return { R, cxR:cx, cyR:H-R-CH/2-10, pxDeg:R*Math.PI/180, step:360/N_CARDS };
+  const maxR=(W/2-CW/2)/Math.sin(50*Math.PI/180);
+  const R=clamp(H*0.30, W*0.40, maxR);
+  const cyR=H*0.52+R+CH/2;
+  return { R, cxR:cx, cyR, pxDeg:R*Math.PI/180, step:360/N_CARDS };
 }
 /* ---- UNO式牌条：紧凑排列，焦点附近自动张开 ---- */
 function stripGeom(n){
@@ -467,18 +472,18 @@ setTimeout(function stripLoop(){
         if(phi>180)phi-=360; if(phi<-180)phi+=360;
         phis.push(phi);
         const dd=Math.abs(phi);
-        if(dd<bd && dd<=66){ bd=dd; best=i; }
+        if(dd<bd && dd<=50){ bd=dd; best=i; }
       });
       strip.forEach((c,i)=>{
         if(c.heldNow) return;
         const phi=phis[i];
-        const vis=Math.abs(phi)<=66;
+        const vis=Math.abs(phi)<=50;
         c.el.style.visibility = vis?"visible":"hidden";
         if(!vis) return;
         const rad=phi*Math.PI/180;
         const feat = state.act==="select" && i===best;
         c.x=wg.cxR+Math.sin(rad)*wg.R-CW/2;
-        c.y=wg.cyR+Math.cos(rad)*wg.R-CH/2-(feat?24:0);
+        c.y=wg.cyR-Math.cos(rad)*wg.R-CH/2-(feat?18:0);
         c.rot=phi;
         c.scale=(feat?1.1:1);
         c.el.classList.toggle("featured", feat);
@@ -796,7 +801,7 @@ function onResults(res){
       const dx = prevCurX===null ? 0 : cur.x-prevCurX;
       rot += dx/wg.pxDeg;
       rotV = dx/wg.pxDeg;
-      label.textContent="👋 手移动=转轮 · 指针下高亮牌为目标";
+      label.textContent="👋 手移动=转轮 · 顶部高亮牌为目标";
     } else {
       const n=strip.length, g=stripGeom(n);
       state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1);
