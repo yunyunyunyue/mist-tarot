@@ -127,7 +127,9 @@
   @media (max-width:600px){
     h1{ font-size:16px; letter-spacing:4px; }
     #hint{ font-size:12px; padding:0 10px; text-align:center; }
-    #camWrap{ width:132px; } #camBox{ width:132px; height:99px; }
+    #camWrap{ left:10px; top:10px; right:auto; bottom:auto; width:104px; }
+    #camBox{ width:104px; height:78px; }
+    #gestureLabel{ font-size:10px; letter-spacing:1px; }
     #panelBox{ padding:18px 14px; }
     .ttxt{ font-size:12px; line-height:1.8; }
     #triad{ gap:14px; }
@@ -296,27 +298,27 @@ const SPREADS=[
 function spreadLayout(){
   const sp=state.spread, n=sp.n, pos=[];
   if(sp.id==="daily"){
-    const gap=Math.min(200,(W-160)/n), y=H*0.40;
+    const gap=Math.min(170,(W-150)/n), y=H*0.38;
     for(let i=0;i<n;i++) pos.push({x:cx+(i-(n-1)/2)*gap, y});
   } else if(sp.id==="love"){
-    const gap=Math.min(210,(W-200)/3), yb=H*0.50, yt=H*0.15;
+    const gap=Math.min(190,(W-180)/3), yb=H*0.46, yt=H*0.12;
     pos.push({x:cx-CW/2, y:yb});
     pos.push({x:cx-gap-CW/2, y:yb});
     pos.push({x:cx+gap-CW/2, y:yb});
     pos.push({x:cx-CW/2, y:yt});
   } else if(sp.id==="career"){
-    const gap=Math.min(210,(W-200)/3), yb=H*0.50, yt=H*0.15;
+    const gap=Math.min(190,(W-180)/3), yb=H*0.46, yt=H*0.12;
     pos.push({x:cx-CW/2, y:yt});
     pos.push({x:cx-gap-CW/2, y:yb});
     pos.push({x:cx-CW/2, y:yb});
     pos.push({x:cx+gap-CW/2, y:yb});
   } else {
-    const gx=Math.min(230,(W-320)/2);
-    pos.push({x:cx-CW/2, y:H*0.42});
-    pos.push({x:cx-gx-CW/2, y:H*0.20});
-    pos.push({x:cx+gx-CW/2, y:H*0.20});
-    pos.push({x:cx-gx-CW/2, y:H*0.62});
-    pos.push({x:cx+gx-CW/2, y:H*0.62});
+    const gx=Math.max(CW+18, Math.min(230,(W-160)/2));
+    pos.push({x:cx-CW/2, y:H*0.40});
+    pos.push({x:cx-gx-CW/2, y:H*0.18});
+    pos.push({x:cx+gx-CW/2, y:H*0.18});
+    pos.push({x:cx-gx-CW/2, y:H*0.60});
+    pos.push({x:cx+gx-CW/2, y:H*0.60});
   }
   return pos;
 }
@@ -327,7 +329,7 @@ const hint=$("#hint"), label=$("#gestureLabel"), cursorEl=$("#cursor"), table=$(
 const cam=$("#cam");
 let CW=128, CH=212;
 function fitCards(){
-  CW=Math.max(60,Math.min(128,Math.round(W*0.16)));
+  CW=Math.max(46,Math.min(128,Math.round(W*0.13)));
   CH=Math.round(CW*1.66);
   document.querySelectorAll(".mcard,.slot").forEach(el=>{ el.style.width=CW+"px"; el.style.height=CH+"px"; });
 }
@@ -439,13 +441,26 @@ setTimeout(function stripLoop(){
     const n=strip.length, g=stripGeom(n);
     const K=Math.min(30,(W-260)/12), stripY=H-CH-24;
     const fi=Math.round(clamp(state.fs,0,n-1));
+    const fan = W<600;
+    const R=CH*3.0, py=H+CH*1.4;
     strip.forEach((c,i)=>{
       if(c.heldNow) return;
       const feat = state.act==="select" && i===fi;
-      const w=Math.max(0, 1-Math.abs(i-state.fs)/5.2);
-      const tx=g.X0+i*g.dxC + w*(i-state.fs)*K;
-      const ty=stripY - 26*w - (feat?26:0);
-      const tr=clamp((i-state.fs)*3.5,-13,13)*w;
+      let tx,ty,tr;
+      if(fan){
+        const d=i-state.fs;
+        let ang=Math.sign(d)*(Math.abs(d)*1.05+Math.pow(Math.max(0,Math.abs(d)-1.5),1.7)*2.2);
+        ang=clamp(ang,-52,52);
+        const rad=ang*Math.PI/180;
+        tx=cx+Math.sin(rad)*R-CW/2;
+        ty=py-Math.cos(rad)*R-CH/2-(feat?28:0);
+        tr=ang*1.15;
+      } else {
+        const w=Math.max(0, 1-Math.abs(i-state.fs)/5.2);
+        tx=g.X0+i*g.dxC + w*(i-state.fs)*K;
+        ty=stripY - 26*w - (feat?26:0);
+        tr=clamp((i-state.fs)*3.5,-13,13)*w;
+      }
       c.x+=(tx-c.x)*.22; c.y+=(ty-c.y)*.22; c.rot+=(tr-c.rot)*.22;
       c.scale += ((feat?1.08:1)-c.scale)*.22;
       c.el.classList.toggle("featured", feat);
@@ -723,10 +738,11 @@ function onResults(res){
 
   if(state.act!=="select"){ label.textContent=""; return; }
 
-  // 悬停展开：光标横移 → 牌条焦点
+  // 悬停展开：光标横移 → 牌条焦点（窄屏按全宽比例映射）
   if(!pinch.card && strip.length){
-    const n=strip.length, g=stripGeom(n);
-    state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1);
+    const n=strip.length;
+    if(W<600) state.fsT=clamp(cur.x/W*(n-1), 0, n-1);
+    else { const g=stripGeom(n); state.fsT=clamp((cur.x-g.X0-CW/2)/g.dxC, 0, n-1); }
     label.textContent="👋 滑到目标牌 → 它会金色高亮";
   }
 
@@ -784,8 +800,9 @@ addEventListener("pointermove",e=>{
     const s=slotAt(c.x+CW/2, c.y+CH/2);
     slots.forEach((sl,i)=>sl.el.classList.toggle("hot", i===s));
   } else if(state.act==="select" && !pinch.card && strip.length){
-    const n=strip.length, g=stripGeom(n);
-    state.fsT=clamp((e.clientX-g.X0-CW/2)/g.dxC, 0, n-1);
+    const n=strip.length;
+    if(W<600) state.fsT=clamp(e.clientX/W*(n-1), 0, n-1);
+    else { const g=stripGeom(n); state.fsT=clamp((e.clientX-g.X0-CW/2)/g.dxC, 0, n-1); }
   }
   prevCurX=cur.x;
 });
